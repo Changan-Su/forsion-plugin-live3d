@@ -34,6 +34,8 @@ export type RoomMode = 'view' | 'screensaver'
 export interface RoomStageOptions {
   assetUrl: (rel: string) => string
   mode?: RoomMode
+  /** 画布的无障碍名称。缺省为双语 3D 小屋描述。 */
+  canvasLabel?: string
 }
 
 export interface RoomDebug {
@@ -57,6 +59,8 @@ export interface RoomStage {
   /** 换住客。null = 小球。同一模型不重载(只换 states / pose)。 */
   setCharacter(p: ResolvedProfile | null): Promise<SetProfileResult>
   setStatus(s: AgentStatusLike): void
+  /** 更新画布的无障碍名称(切换语言时调用)。 */
+  setCanvasLabel(label: string): void
   setStatusSource(fn: (() => AgentStatusLike) | null): void
   /** 覆盖场景的昼夜(null = 按场景自己的 time)。 */
   setTime(mode: TimeMode | null): void
@@ -341,6 +345,23 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
   const canvas = renderer.domElement
   canvas.className = 'live3d-room-canvas'
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;'
+  const defaultCanvasLabel = 'Live3D room / Live3D 小屋'
+  let canvasLabel = opts.canvasLabel?.trim() || defaultCanvasLabel
+  let canvasPhase: Phase = 'idle'
+  const phaseA11y: Record<Phase, string> = {
+    idle: 'Idle / 空闲',
+    thinking: 'Thinking / 思考',
+    speaking: 'Speaking / 说话',
+    tool: 'Using a tool / 调用工具',
+    waiting: 'Waiting for you / 等你回应',
+    error: 'Error / 出错',
+    done: 'Done / 完成',
+  }
+  const applyCanvasLabel = (): void => {
+    canvas.setAttribute('role', 'img')
+    canvas.setAttribute('aria-label', `${canvasLabel} — ${phaseA11y[canvasPhase]}`)
+  }
+  applyCanvasLabel()
 
   const scene3 = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 200)
@@ -357,6 +378,8 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
   let bgTex: THREE.Texture | null = null
   let spec: ResolvedScene | null = null
   let specKey = ''
+  /** 场景声明先记录,首次真正可见渲染时才创建几何 / 材质 / 背景纹理。 */
+  let sceneDirty = false
   let timeOverride: TimeMode | null = null
   let nightNow = false
   let grid: NavGrid | null = null
@@ -445,6 +468,7 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
     motes?.dispose()
     if (motes) scene3.remove(motes.points)
     kit?.dispose()
+    if (bgTex && scene3.background === bgTex) scene3.background = null
     bgTex?.dispose()
     roomRoot = lightsRoot = null
     kit = null
@@ -453,10 +477,21 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
     built = []
   }
 
+  /** 画布离屏或窗口隐藏时丢掉场景纹理与几何,保留声明以便重新可见时重建。 */
+  function releaseSceneAssets(): void {
+    clearRoom()
+    sceneDirty = !!spec
+    brain = null
+    grid = null
+  }
+
   function buildRoom(): void {
     clearRoom()
     const s = spec
-    if (!s) return
+    if (!s) {
+      sceneDirty = false
+      return
+    }
     nightNow = isNight(timeOverride ?? s.time)
     kit = new Kit(nightNow)
     roomRoot = new THREE.Group()
@@ -537,6 +572,7 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
     renderer.shadowMap.needsUpdate = true
     needResize = true
     tintCharacter()
+    sceneDirty = false
   }
 
   function obstacles(s: ResolvedScene): Obstacle[] {
@@ -564,6 +600,15 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
     grid = buildGrid(s.room.width, s.room.depth, obstacles(s), Math.max(0.14, metrics.height * 0.14))
     brain = createBrain({ scene: s, grid, camera: cameraXZ, night: () => nightNow })
     brain.setPhase(status.phase)
+  }
+
+  /** 只在画布已挂载、尺寸有效时建立场景重资源。切换场景 / 隐藏期间只保留声明。 */
+  function ensureRoomBuilt(): void {
+    if (!sceneDirty || !spec) return
+    measureCharacter()
+    buildRoom()
+    rebuildBrain()
+    fit()
   }
 
   // ── 形象 ──
@@ -760,6 +805,7 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       updateLoop()
       return
     }
+    ensureRoomBuilt()
     const t = timer.getElapsed()
     frames++
     fpsAcc.n++
@@ -913,7 +959,10 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       updateLoop()
     }
   }
-  const onVisibility = (): void => updateLoop()
+  const onVisibility = (): void => {
+    if (document.hidden) releaseSceneAssets()
+    updateLoop()
+  }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
@@ -956,6 +1005,7 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       ro.observe(el)
       io = new IntersectionObserver((entries) => {
         visible = entries.some((x) => x.isIntersecting)
+        if (!visible) releaseSceneAssets()
         updateLoop()
       })
       io.observe(el)
@@ -971,6 +1021,8 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       ro = io = null
       window.removeEventListener('resize', onWinResize)
       document.removeEventListener('visibilitychange', onVisibility)
+      // 画布隐藏后立即释放房间几何 / 背景纹理;住客仍留在舞台上,下次可见时按需重建。
+      releaseSceneAssets()
       canvas.remove()
       host = null
       drag = null
@@ -982,14 +1034,18 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       specKey = key
       spec = s
       if (!s) {
-        clearRoom()
+        releaseSceneAssets()
+        sceneDirty = false
         brain = null
+        grid = null
         return
       }
-      measureCharacter()
-      buildRoom()
-      rebuildBrain()
-      fit()
+      nightNow = isNight(timeOverride ?? s.time)
+      releaseSceneAssets()
+      sceneDirty = true
+      brain = null
+      grid = null
+      needResize = true
     },
     async setCharacter(p) {
       const my = ++gen
@@ -1038,10 +1094,16 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
       const next: AgentStatusLike = isPhase(s?.phase) ? s : { ...s, phase: 'idle' as Phase }
       const changed = next.phase !== status.phase
       status = next
+      canvasPhase = status.phase
+      applyCanvasLabel()
       if (!changed) return
       avatar.applyPlan(planFor(status.phase, isOrb ? undefined : profile?.states, avatar.caps, null))
       if (status.phase !== 'speaking') lips.reset()
       brain?.setPhase(status.phase)
+    },
+    setCanvasLabel(label) {
+      canvasLabel = label.trim() || defaultCanvasLabel
+      applyCanvasLabel()
     },
     setStatusSource(fn) {
       source = fn
@@ -1049,10 +1111,16 @@ export function createRoomStage(opts: RoomStageOptions): RoomStage {
     setTime(m) {
       if (m === timeOverride) return
       timeOverride = m
-      if (spec) buildRoom()
+      if (spec) {
+        nightNow = isNight(timeOverride ?? spec.time)
+        releaseSceneAssets()
+        sceneDirty = true
+        needResize = true
+      }
     },
     night: () => nightNow,
     force(id) {
+      if (host && visible && sized) ensureRoomBuilt()
       brain?.force(id)
     },
     doing() {

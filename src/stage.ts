@@ -11,7 +11,7 @@
 //
 // 几条会静默出错的约束(desk.md §d、formats.md §5/§6):
 //  - 卡片正文有 CSS zoom:0.75。画布 CSS 一律 100%/100%,绘图缓冲 = getBoundingClientRect(视觉像素,已含 zoom)
-//    × pixelRatio(min(dpr,1.5));setSize 的 updateStyle 必须是 false,否则 three 会把 style 写成局部像素、只填 3/4。
+//    × pixelRatio(min(dpr,1.25) 卡片 / min(dpr,1.5) 面板);setSize 的 updateStyle 必须是 false,否则 three 会把 style 写成局部像素、只填 3/4。
 //    ⚠️setSize 内部已经乘 pixelRatio —— 传 rect 尺寸即可,别再自己乘 dpr(否则缓冲是 dpr² 倍)。
 //  - 卡片 pointer-events:none —— 视线跟指针用 window 级 pointermove,经画布 rect 换算,和卡片收不收事件无关。
 //  - 看不见就别画:尺寸为 0 / IntersectionObserver 不相交 / document.hidden / 上下文丢失 → 停 rAF;卡片封顶 30fps。
@@ -45,6 +45,8 @@ export interface StageOptions {
   readBytes?: LoadModelOptions['readBytes']
   /** 小球颜色(CSS 颜色);缺省读宿主 --accent。 */
   accent?: string
+  /** 画布的无障碍名称。缺省为双语 Live3D 形象描述。 */
+  canvasLabel?: string
 }
 
 export type SetProfileResult =
@@ -61,6 +63,8 @@ export interface Stage {
   setProfile(p: ResolvedProfile | null): Promise<SetProfileResult>
   /** 推一份状态(宿主 onStatus 回调里调)。只在 phase 变化时换反应。 */
   setStatus(s: AgentStatusLike): void
+  /** 更新画布的无障碍名称(切换语言或挂载面时调用)。 */
+  setCanvasLabel(label: string): void
   /** 说话期间逐帧拉取 textChars 做口型(宿主 host.status)。null = 取消,口型退回合成的一张一合。 */
   setStatusSource(fn: (() => AgentStatusLike) | null): void
   /** 工作室「试一下」:强制显示某阶段(null = 回到真实状态)。 */
@@ -691,12 +695,30 @@ export function createStage(opts: StageOptions): Stage {
   let interactive = opts.interactive
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1.5))
+  const pixelRatio = (): number => Math.min(globalThis.devicePixelRatio || 1, surface === 'card' ? 1.25 : 1.5)
+  renderer.setPixelRatio(pixelRatio())
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.setClearColor(0x000000, 0)
   const canvas = renderer.domElement
   canvas.className = 'live3d-canvas'
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;'
+  const defaultCanvasLabel = 'Live3D companion / Live3D 形象'
+  let canvasLabel = opts.canvasLabel?.trim() || defaultCanvasLabel
+  let canvasPhase: Phase = 'idle'
+  const phaseA11y: Record<Phase, string> = {
+    idle: 'Idle / 空闲',
+    thinking: 'Thinking / 思考',
+    speaking: 'Speaking / 说话',
+    tool: 'Using a tool / 调用工具',
+    waiting: 'Waiting for you / 等你回应',
+    error: 'Error / 出错',
+    done: 'Done / 完成',
+  }
+  const applyCanvasLabel = (): void => {
+    canvas.setAttribute('role', 'img')
+    canvas.setAttribute('aria-label', `${canvasLabel} — ${phaseA11y[canvasPhase]}`)
+  }
+  applyCanvasLabel()
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100)
@@ -798,7 +820,7 @@ export function createStage(opts: StageOptions): Stage {
     const { w, h } = measureHost()
     sized = w > 1 && h > 1
     if (!sized) return
-    renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1.5))
+    renderer.setPixelRatio(pixelRatio())
     renderer.setSize(w, h, false) // 视觉像素;内部乘 pixelRatio;不写 style
     camera.aspect = w / h
     frameCamera(camera, avatar.anchors, framing(), zoom)
@@ -1083,7 +1105,13 @@ export function createStage(opts: StageOptions): Stage {
     setStatus(s) {
       // 宿主将来多出的阶段名按 idle 处理(不认识 ≠ 崩)
       status = isPhase(s?.phase) ? s : { ...s, phase: 'idle' }
+      canvasPhase = status.phase
+      applyCanvasLabel()
       if (preview === null) applyPhase(status.phase)
+    },
+    setCanvasLabel(label) {
+      canvasLabel = label.trim() || defaultCanvasLabel
+      applyCanvasLabel()
     },
     setStatusSource(fn) {
       source = fn

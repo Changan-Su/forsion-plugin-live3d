@@ -47,7 +47,7 @@ export function mountStudio(el: HTMLElement, shell: Shell, importer: Importer): 
   let poseDraft: ProfilePose | null = null
 
   try {
-    stage = createStage({ surface: 'studio', interactive: true, assetUrl: shell.assetUrl })
+    stage = createStage({ surface: 'studio', interactive: true, assetUrl: shell.assetUrl, canvasLabel: t('studio.canvasLabel') })
     stage.attach(part('stage'))
   } catch (e) {
     console.error('[live3d] WebGL unavailable', e)
@@ -241,6 +241,7 @@ export function mountStudio(el: HTMLElement, shell: Shell, importer: Importer): 
 
   function render(): void {
     if (disposed) return
+    stage?.setCanvasLabel(t('studio.canvasLabel'))
     // Desk 形象换了(刚导入完 / 侧板工具条里换的)→ 预览跟过去
     const act = shell.data().active ?? ''
     if (act !== lastActive) {

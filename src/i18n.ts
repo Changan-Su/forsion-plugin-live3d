@@ -82,6 +82,7 @@ const zh = {
   'studio.loadFailed': '加载失败:{why}',
   'studio.info': '{format} · 动作 {clips} · 表情 {expr}',
   'studio.webglOff': 'WebGL 不可用,无法预览。',
+  'studio.canvasLabel': 'Live3D 模型预览',
   'studio.editHint': '想调动作映射、表情或构图?直接改 live3d.json(保存后自动重载),或让 Agent 协助。',
   'studio.notes': '提示',
   'studio.noView': '这个宿主不能打开插件视图。',
@@ -150,6 +151,7 @@ const zh = {
   'cmd.openRoom': 'Live3D:打开 3D 小屋',
   'cmd.saver': 'Live3D:启动屏保',
   'room.title': '3D 小屋',
+  'room.canvasLabel': 'Live3D 小屋场景',
   'room.scene': '场景',
   'room.builtin': '内置小屋',
   'room.sceneAuto': '自动(第一个场景)',
@@ -179,6 +181,9 @@ const zh = {
   'settings.minutes': '{n} 分钟',
   'settings.saverStart': '现在启动屏保',
   'settings.openRoom': '打开 3D 小屋',
+
+  // 无障碍
+  'companion.canvasLabel': 'Live3D Desk 形象',
 
   // 姿势的通用描述(场景里的活动没写 label 时显示)
   'pose.stand': '发会儿呆',
@@ -281,6 +286,7 @@ const en: Record<MsgKey, string> = {
   'studio.loadFailed': 'Could not load: {why}',
   'studio.info': '{format} · clips {clips} · expressions {expr}',
   'studio.webglOff': 'WebGL is unavailable, so there is no preview.',
+  'studio.canvasLabel': 'Live3D model preview',
   'studio.editHint': 'To change clip mapping, expressions or framing, edit live3d.json (it reloads on save) or ask the agent.',
   'studio.notes': 'Notes',
   'studio.noView': 'This host cannot open plugin views.',
@@ -343,6 +349,7 @@ const en: Record<MsgKey, string> = {
   'cmd.openRoom': 'Live3D: Open the 3D room',
   'cmd.saver': 'Live3D: Start the screensaver',
   'room.title': '3D room',
+  'room.canvasLabel': 'Live3D room scene',
   'room.scene': 'Scene',
   'room.builtin': 'Built-in room',
   'room.sceneAuto': 'Automatic (first scene)',
@@ -372,6 +379,8 @@ const en: Record<MsgKey, string> = {
   'settings.minutes': '{n} min',
   'settings.saverStart': 'Start the screensaver now',
   'settings.openRoom': 'Open the 3D room',
+
+  'companion.canvasLabel': 'Live3D Desk companion',
 
   'pose.stand': 'Standing around',
   'pose.gaze': 'Looking out of the window',

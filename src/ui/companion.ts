@@ -60,7 +60,7 @@ export function createCompanion(shell: Shell, desk: NonNullable<HostCtx['desk']>
   const ensureStage = (): Stage | null => {
     if (stage || webglBroken) return stage
     try {
-      stage = createStage({ surface: 'card', interactive: false, assetUrl: shell.assetUrl })
+      stage = createStage({ surface: 'card', interactive: false, assetUrl: shell.assetUrl, canvasLabel: t('companion.canvasLabel') })
     } catch (e) {
       console.error('[live3d] WebGL unavailable', e)
       webglBroken = true
@@ -205,6 +205,7 @@ export function createCompanion(shell: Shell, desk: NonNullable<HostCtx['desk']>
   })
 
   const offShell = shell.onChange(() => {
+    stage?.setCanvasLabel(t('companion.canvasLabel'))
     const mode = shell.data().mode
     if (mode !== lastMode) {
       lastMode = mode

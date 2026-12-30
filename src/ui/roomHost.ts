@@ -122,7 +122,7 @@ export function createRoomHost(shell: Shell): RoomHost {
   function ensureStage(): RoomStage | null {
     if (stage) return stage
     try {
-      stage = createRoomStage({ assetUrl: shell.assetUrl })
+      stage = createRoomStage({ assetUrl: shell.assetUrl, canvasLabel: t('room.canvasLabel') })
     } catch (e) {
       console.error('[live3d] WebGL unavailable', e)
       err = () => t('studio.webglOff')
@@ -188,6 +188,7 @@ export function createRoomHost(shell: Shell): RoomHost {
   }
 
   const offShell = shell.onChange(() => {
+    stage?.setCanvasLabel(t('room.canvasLabel'))
     sync()
     emit()
   })
